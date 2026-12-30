@@ -1,6 +1,5 @@
 from ultralytics import YOLO
 from collections import deque
-import numpy as np
 import cv2
 import csv
 import math
@@ -34,7 +33,7 @@ target_x = 1 / 3
 target_y = 1 / 3
 error_x, error_y = 0, 0
 
-for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, save=True, classes=[0])):
+for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, classes=[0])):
     img = result.orig_img
     boxes = result.boxes
     
@@ -99,7 +98,10 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
 
     # Make sure the subject doesn't teleport across the screen
     if len(recent_centers) >= 2:
-        if math.hypot(dx, dy) > 0.1:  # if the distance between the x and y positions more than 100 pixels
+        step = math.hypot(recent_centers[-1][0] - recent_centers[-2][0],
+                recent_centers[-1][1] - recent_centers[-2][1])
+
+        if step > 0.1:  # if the distance between the x and y positions more than 100 pixels
             newest_center = recent_centers[-1]
             recent_centers.clear()
             recent_centers.append(newest_center)
@@ -111,24 +113,12 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
             if dx > 0: direction = 1 
             else: direction = -1
 
-            # Change the leadroom depending on direction of movement
-            if direction > 0: target_x = 1 / 3
-            else: target_x = 2 / 3
-            target_y = 1 / 3
-
-            # Get the x,y positions of the subjects box
-            x1, y1, x2, y2 = boxes.xyxyn[ids.index(subject_id)].tolist()
-            subject_x = last_center[0]
-
-            head_y = y1 + 0.1 * (y2 - y1)  # calculate the position of the person's head
-
             # Predict the length of the arrow based on the person's velocity and a lead factor
             lead_factor = 1.5
             projected_x = recent_centers[-1][0] + dx * lead_factor
             projected_y = recent_centers[-1][1] + dy * lead_factor
 
-            error_x = target_x - subject_x
-            error_y = target_y - head_y
+            
 
             # Draw the direction arrow
             cv2.arrowedLine(
@@ -141,49 +131,62 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
                 line_type=cv2.LINE_AA
             )
 
-            # Draw a circle around the target
-            cv2.circle(
-                img,
-                center=(int(target_x * w), int(target_y * h)),      # Center coordinates (x, y) as integers
-                radius=50,              # Radius in pixels
-                color=(255, 255, 255),  # BGR color (White)
-                thickness=2,            # Outline thickness in pixels
-                lineType=cv2.LINE_AA    # Optional: smooths the circle edge
-            )
+        # Change the leadroom depending on direction of movement
+        if direction > 0: target_x = 1 / 3
+        else: target_x = 2 / 3
+        target_y = 1 / 3
 
-            # Draw a dot on the subject's head
-            cv2.circle(
-                img,
-                center=(int(subject_x * w), int(head_y * h)),      # Center coordinates (x, y) as integers
-                radius=50,              # Radius in pixels
-                color=(255, 255, 255),  # BGR color (White)
-                thickness=2,            # Outline thickness in pixels
-                lineType=cv2.LINE_AA    # Optional: smooths the circle edge
-            )
+        # Get the x,y positions of the subjects box
+        x1, y1, x2, y2 = boxes.xyxyn[ids.index(subject_id)].tolist()
+        subject_x = last_center[0]
 
-            # Draw an arrow from the subject to the target point
-            cv2.arrowedLine(
-                img,
-                (int(subject_x * w), int(head_y * h)), 
-                (int(target_x * w), int(target_y * h)), 
-                color=(255, 0, 0),
-                thickness=2,
-                tipLength=0.3,
-                line_type=cv2.LINE_AA
-            )
+        head_y = y1 + 0.1 * (y2 - y1)  # calculate the position of the person's head
 
-            # Display the error values on screen
-            cv2.putText(
-                img,
-                text=f"error: (${error_x}, ${error_y})",             # String to display
-                org=(100, 140),              # Bottom-left corner of the text (x, y) as integers
-                fontFace=cv2.FONT_HERSHEY_SIMPLEX,
-                fontScale=0.7,               # Font size multiplier
-                color=(255, 255, 255),       # BGR color (White)
-                thickness=2,                 # Stroke thickness in pixels
-                lineType=cv2.LINE_AA         # Optional: smooths curved letters
-            )
+        error_x = target_x - subject_x
+        error_y = target_y - head_y
 
+        # Draw a circle around the target
+        cv2.circle(
+            img,
+            center=(int(target_x * w), int(target_y * h)),      # Center coordinates (x, y) as integers
+            radius=50,              # Radius in pixels
+            color=(255, 255, 255),  # BGR color (White)
+            thickness=2,            # Outline thickness in pixels
+            lineType=cv2.LINE_AA    # Optional: smooths the circle edge
+        )
+
+        # Draw a dot on the subject's head
+        cv2.circle(
+            img,
+            center=(int(subject_x * w), int(head_y * h)),      # Center coordinates (x, y) as integers
+            radius=6,              # Radius in pixels
+            color=(255, 255, 255),  # BGR color (White)
+            thickness=-1,            # Outline thickness in pixels
+            lineType=cv2.LINE_AA    # Optional: smooths the circle edge
+        )
+
+        # Draw an arrow from the subject to the target point
+        cv2.arrowedLine(
+            img,
+            (int(subject_x * w), int(head_y * h)), 
+            (int(target_x * w), int(target_y * h)), 
+            color=(0, 0, 255),
+            thickness=2,
+            tipLength=0.3,
+            line_type=cv2.LINE_AA
+        )
+
+        # Display the error values on screen
+        cv2.putText(
+            img,
+            text=f"error: ({error_x:+.2f}, {error_y:+.2f})",             # String to display
+            org=(100, 140),              # Bottom-left corner of the text (x, y) as integers
+            fontFace=cv2.FONT_HERSHEY_SIMPLEX,
+            fontScale=0.7,               # Font size multiplier
+            color=(255, 255, 255),       # BGR color (White)
+            thickness=2,                 # Stroke thickness in pixels
+            lineType=cv2.LINE_AA         # Optional: smooths curved letters
+        )
 
     out.write(img)
     writer.writerow([frame, subject_id, last_center[0], last_center[1], target_x, target_y, error_x, error_y])  # write the results to the CSV
