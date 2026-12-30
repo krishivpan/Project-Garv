@@ -1,14 +1,27 @@
 from ultralytics import YOLO
 from collections import deque
+import numpy as np
+import cv2
 import csv
+import math
 
 model = YOLO("yolo26n.pt") 
 video = "/Users/krishivpanchal/Desktop/Project-Garv/vision/test_footage.mp4"
 tracker_cfg = "/Users/krishivpanchal/Desktop/Project-Garv/vision/custom_botsort.yaml"
 
+cap = cv2.VideoCapture(video)
+fps = cap.get(cv2.CAP_PROP_FPS)
+w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH)); h = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+cap.release()
+out = cv2.VideoWriter("/Users/krishivpanchal/Desktop/Project-Garv/vision/results/overlay.mp4", 
+                        cv2.VideoWriter_fourcc(*"mp4v"),
+                        fps,
+                        (w, h))
+
 subject_id = None           # tracker ID we're currently treating as the subject
 last_center = None          # subject's last known box centre, normalized (cx, cy) in 0-1
 last_five_ids = deque(maxlen=5)  # recent re-acquire candidates; oldest drops off automatically
+recent_centers = deque(maxlen=30)
 
 # Create a CSV file
 csv_file = open("/Users/krishivpanchal/Desktop/Project-Garv/vision/results/subject_track.csv", "w", newline="")
@@ -17,6 +30,7 @@ writer.writerow(["frame", "subject_id", "cx", "cy"])
 
 for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, save=True, classes=[0])):
     boxes = result.boxes
+    img = result.orig_img
 
     # No tracked people this frame (e.g. subject is off screen): nothing to update.
     if boxes.id is None:
@@ -38,6 +52,7 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
 
         # Record this frame's best candidate.
         last_five_ids.append(ids[i])
+        
 
         # First lock happens immediately; there's no old subject to protect.
         if last_center is None:
@@ -52,6 +67,7 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     # Still waiting for confirmation (old subject gone, new one not confirmed):
     # skip this frame and keep last_center where the subject was last seen.
     if subject_id not in ids:
+        out.write(img)
         continue
 
     # Subject is visible: throw away old candidates so they can't count toward
@@ -60,9 +76,43 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
 
     # Update the subject's position for this frame.
     last_center = centers[ids.index(subject_id)]
+    recent_centers.append(last_center)
 
+    if subject_id not in ids:
+        recent_centers.clear()
+
+    dx = recent_centers[-1][0] - recent_centers[0][0]
+    dy = recent_centers[-1][1] - recent_centers[0][1]
+
+    # Make sure the subject doesn't teleport across the screen
+    if len(recent_centers) >= 2:
+        if math.hypot(dx, dy) > 0.2:  # if the distance between the x and y positions more than 100 pixels
+            newest_center = recent_centers[-1]
+            recent_centers.clear()
+            recent_centers.append(newest_center)
+
+    # Make sure jitters in movement aren't affecting the arrow
+    if (len(recent_centers) >= 5):
+        if math.hypot(dx, dy) > 0.02:  # if the distance between the x and y positions more than 10 pixels
+            lead_factor = 1.5
+            projected_x = recent_centers[-1][0] + dx * lead_factor
+            projected_y = recent_centers[-1][1] + dy * lead_factor
+
+            
+            cv2.arrowedLine(
+            img,
+            (int(recent_centers[-1][0] * w), int(recent_centers[-1][1] * h)),  # convert the current positions into pixels
+            (int(projected_x * w), int(projected_y * h)),  # convert the projected positions into pixels
+            color=(255, 255, 255),
+            thickness=2,
+            tipLength=0.3,
+            line_type=cv2.LINE_AA
+        )
+
+    out.write(img)
     writer.writerow([frame, subject_id, last_center[0], last_center[1]])  # write the results to the CSV
     print(subject_id, last_center)
 
 
+out.release()
 csv_file.close()
