@@ -33,5 +33,8 @@ vision/tempCodeRunnerFile.py
 *.mov
 *.avi
 
+*.pt
+*.onnx
+
 # Claude Code project notes (kept local)
 CLAUDE.md
