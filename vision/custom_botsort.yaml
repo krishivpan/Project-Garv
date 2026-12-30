@@ -8,7 +8,7 @@ match_thresh: 0.8
 fuse_score: True 
 
 # Camera motion compensation
-gmc_method: sparseOptFlow
+gmc_method: none
 
 # Re-Identification (visual appearance matching)
 proximity_thresh: 0.25
