@@ -36,8 +36,6 @@ error_x, error_y = 0, 0
 for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, classes=[0])):
     img = result.orig_img
     boxes = result.boxes
-    keypoints_xyn = result.keypoints.xyn.cpu().numpy()  # all the normalized keypoint positions on the pose detection of the subject
-    keypoints_conf = result.keypoints.conf.cpu().numpy()  # the confidence levels of the keypoints
     
     # Draw a 3x3 grid for the rule of thirds overlay
     for x in (w // 3, 2 * w // 3):
@@ -52,6 +50,8 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
 
     ids = boxes.id.int().tolist()          # tracker IDs for each person in this frame
     centers = boxes.xywhn[:, :2].tolist()  # each person's box centre, normalized
+    keypoints_xyn = result.keypoints.xyn.cpu().numpy()  # all the normalized keypoint positions on the pose detection of the subject
+    keypoints_conf = result.keypoints.conf.cpu().numpy()  # the confidence levels of the keypoints
 
     # Subject isn't visible: either this is the first lock, or we lost them.
     if subject_id not in ids:
@@ -96,11 +96,15 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     recent_centers.append(last_center)
 
     # Get the positions of the nose, eyes and sholders
-    nose_x, nose_y = keypoints_xyn[0, subject_id]
-    left_eye_x, left_eye_y = keypoints_xyn[1, subject_id]
-    right_eye_x, right_eye_y = keypoints_xyn[2, subject_id]
-    left_sholder_x, left_sholder_y = keypoints_xyn[5, subject_id]
-    right_sholder_x, right_sholder_y = keypoints_xyn[6, subject_id] 
+    subject_index = ids.index(subject_id)
+
+    nose_x, nose_y = keypoints_xyn[subject_index, 0]
+    left_eye_x, left_eye_y = keypoints_xyn[subject_index, 1]
+    right_eye_x, right_eye_y = keypoints_xyn[subject_index, 2]
+    left_sholder_x, left_sholder_y = keypoints_xyn[subject_index, 5]
+    right_sholder_x, right_sholder_y = keypoints_xyn[subject_index, 6]
+
+    sholder_midpoint_x = (left_sholder_x + right_sholder_x) / 2
 
     # Calculate the displacement scalars
     dx = recent_centers[-1][0] - recent_centers[0][0]
@@ -116,93 +120,104 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
             recent_centers.clear()
             recent_centers.append(newest_center)
 
+
+    moving = len(recent_centers) >= 5 and abs(dx) > 0.05
+
     # Make sure jitters in movement aren't affecting the arrow
-    if (len(recent_centers) >= 5):
-        if math.hypot(dx, dy) > 0.05:  # if the distance between the x and y positions more than 10 pixels
-            # Change direction based on dx
-            if dx > 0: direction = 1 
-            else: direction = -1
+    if moving:
+        # Change direction based on dx
+        if dx > 0: direction = 1 
+        else: direction = -1
 
-            # Predict the length of the arrow based on the person's velocity and a lead factor
-            lead_factor = 1.5
-            projected_x = recent_centers[-1][0] + dx * lead_factor
-            projected_y = recent_centers[-1][1] + dy * lead_factor
+        # Predict the length of the arrow based on the person's velocity and a lead factor
+        lead_factor = 1.5
+        projected_x = recent_centers[-1][0] + dx * lead_factor
+        projected_y = recent_centers[-1][1] + dy * lead_factor
 
-            
-
-            # Draw the direction arrow
-            cv2.arrowedLine(
-                img,
-                (int(recent_centers[-1][0] * w), int(recent_centers[-1][1] * h)),  # convert the current positions into pixels
-                (int(projected_x * w), int(projected_y * h)),  # convert the projected positions into pixels
-                color=(255, 255, 255),
-                thickness=2,
-                tipLength=0.3,
-                line_type=cv2.LINE_AA
-            )
-
-        # Change the leadroom depending on direction of movement
-        if direction > 0: target_x = 1 / 3
-        else: target_x = 2 / 3
-        target_y = 1 / 3
-
-        # Get the x,y positions of the subjects box
-        x1, y1, x2, y2 = boxes.xyxyn[ids.index(subject_id)].tolist()
-        subject_x = last_center[0]
-
-        nose_conf = keypoints_conf[0, subject_id]
-
-        # Calculate the position of the targets head based on the confidence level of the nose keypoint
-        if (nose_conf > 0.7):
-            head_y = nose_y
-        else:
-            head_y = y1 + 0.1 * (y2 - y1)  # fall back to estimating the position of the person's head
-
-        error_x = target_x - subject_x
-        error_y = target_y - head_y
-
-        # Draw a circle around the target
-        cv2.circle(
-            img,
-            center=(int(target_x * w), int(target_y * h)),      # Center coordinates (x, y) as integers
-            radius=50,              # Radius in pixels
-            color=(255, 255, 255),  # BGR color (White)
-            thickness=2,            # Outline thickness in pixels
-            lineType=cv2.LINE_AA    # Optional: smooths the circle edge
-        )
-
-        # Draw a dot on the subject's head
-        cv2.circle(
-            img,
-            center=(int(subject_x * w), int(head_y * h)),      # Center coordinates (x, y) as integers
-            radius=6,              # Radius in pixels
-            color=(255, 255, 255),  # BGR color (White)
-            thickness=-1,            # Outline thickness in pixels
-            lineType=cv2.LINE_AA    # Optional: smooths the circle edge
-        )
-
-        # Draw an arrow from the subject to the target point
+        # Draw the direction arrow
         cv2.arrowedLine(
             img,
-            (int(subject_x * w), int(head_y * h)), 
-            (int(target_x * w), int(target_y * h)), 
-            color=(0, 0, 255),
+            (int(recent_centers[-1][0] * w), int(recent_centers[-1][1] * h)),  # convert the current positions into pixels
+            (int(projected_x * w), int(projected_y * h)),  # convert the projected positions into pixels
+            color=(255, 255, 255),
             thickness=2,
             tipLength=0.3,
             line_type=cv2.LINE_AA
         )
+    
+    # Get the x,y positions of the subjects box
+    x1, y1, x2, y2 = boxes.xyxyn[ids.index(subject_id)].tolist()
+    subject_x = last_center[0]
 
-        # Display the error values on screen
-        cv2.putText(
-            img,
-            text=f"error: ({error_x:+.2f}, {error_y:+.2f})",             # String to display
-            org=(100, 140),              # Bottom-left corner of the text (x, y) as integers
-            fontFace=cv2.FONT_HERSHEY_SIMPLEX,
-            fontScale=0.7,               # Font size multiplier
-            color=(255, 255, 255),       # BGR color (White)
-            thickness=2,                 # Stroke thickness in pixels
-            lineType=cv2.LINE_AA         # Optional: smooths curved letters
-        )
+    nose_conf = keypoints_conf[subject_index, 0]
+    left_sholder_conf = keypoints_conf[subject_index, 5]
+    right_sholder_conf = keypoints_conf[subject_index, 6]
+
+    # Calculate the position of the targets head based on the confidence level of the nose keypoint
+    if nose_conf > 0.5:
+        head_y = nose_y
+    else: 
+        head_y = y1 + 0.1 * (y2 - y1)  # fall back to estimating the position of the person's head
+
+    if not moving and nose_conf > 0.5 and left_sholder_conf > 0.5 and right_sholder_conf > 0.5:
+        # When standing still, calculate the direction using nose position 
+        offset = nose_x - sholder_midpoint_x
+        margin = 0.2 * abs(left_sholder_x - right_sholder_x)
+
+        if offset > margin: direction = 1
+        elif offset < -margin: direction = -1
+        
+
+    # Change the leadroom depending on direction of movement
+    if direction > 0: target_x = 1 / 3
+    else: target_x = 2 / 3
+    target_y = 1 / 3
+
+    error_x = target_x - subject_x
+    error_y = target_y - head_y
+
+    # Draw a circle around the target
+    cv2.circle(
+        img,
+        center=(int(target_x * w), int(target_y * h)),      # Center coordinates (x, y) as integers
+        radius=50,              # Radius in pixels
+        color=(255, 255, 255),  # BGR color (White)
+        thickness=2,            # Outline thickness in pixels
+        lineType=cv2.LINE_AA    # Optional: smooths the circle edge
+    )
+
+    # Draw a dot on the subject's head
+    cv2.circle(
+        img,
+        center=(int(subject_x * w), int(head_y * h)),      # Center coordinates (x, y) as integers
+        radius=6,              # Radius in pixels
+        color=(255, 255, 255),  # BGR color (White)
+        thickness=-1,            # Outline thickness in pixels
+        lineType=cv2.LINE_AA    # Optional: smooths the circle edge
+    )
+
+    # Draw an arrow from the subject to the target point
+    cv2.arrowedLine(
+        img,
+        (int(subject_x * w), int(head_y * h)), 
+        (int(target_x * w), int(target_y * h)), 
+        color=(0, 0, 255),
+        thickness=2,
+        tipLength=0.3,
+        line_type=cv2.LINE_AA
+    )
+
+    # Display the error values on screen
+    cv2.putText(
+        img,
+        text=f"error: ({error_x:+.2f}, {error_y:+.2f})",             # String to display
+        org=(100, 140),              # Bottom-left corner of the text (x, y) as integers
+        fontFace=cv2.FONT_HERSHEY_SIMPLEX,
+        fontScale=0.7,               # Font size multiplier
+        color=(255, 255, 255),       # BGR color (White)
+        thickness=2,                 # Stroke thickness in pixels
+        lineType=cv2.LINE_AA         # Optional: smooths curved letters
+    )
 
     out.write(img)
     writer.writerow([frame, subject_id, last_center[0], last_center[1], target_x, target_y, error_x, error_y])  # write the results to the CSV
