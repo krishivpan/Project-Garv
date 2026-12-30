@@ -28,14 +28,16 @@ csv_file = open("/Users/krishivpanchal/Desktop/Project-Garv/vision/results/subje
 writer = csv.writer(csv_file)
 writer.writerow(["frame", "subject_id", "cx", "cy", "target_x", "target_y", "err_x", "err_y"])
 
+# Default values
+direction = 1  # assume direction of moving person is to the right
+target_x = 1 / 3
+target_y = 1 / 3
+error_x, error_y = 0, 0
+
 for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, save=True, classes=[0])):
     img = result.orig_img
     boxes = result.boxes
-    direction = 1  # assume direction of moving person is to the right
-    target_x = 1 / 3
-    target_y = 1 / 3
-    error_x, error_y = 0, 0
-
+    
     # Draw a 3x3 grid for the rule of thirds overlay
     for x in (w // 3, 2 * w // 3):
         cv2.line(img, (x, 0), (x, h), (200, 200, 200), 1, cv2.LINE_AA)
