@@ -1,0 +1,17 @@
+# Look at https://docs.ultralytics.com/modes/track#tracking-arguments to know what each attribute does
+tracker_type: botsort
+track_high_thresh: 0.25
+track_low_thresh: 0.1
+new_track_thresh: 0.25
+track_buffer: 150
+match_thresh: 0.8
+fuse_score: True 
+
+# Camera motion compensation
+gmc_method: sparseOptFlow
+
+# Re-Identification (visual appearance matching)
+proximity_thresh: 0.25
+appearance_thresh: 0.55
+with_reid: True
+model: auto
