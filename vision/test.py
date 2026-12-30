@@ -32,6 +32,8 @@ direction = 1  # assume direction of moving person is to the right
 target_x = 1 / 3
 target_y = 1 / 3
 error_x, error_y = 0, 0
+moving = False
+smooth_dx, smooth_dy = 0, 0
 
 for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, classes=[0])):
     img = result.orig_img
@@ -110,6 +112,9 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     dx = recent_centers[-1][0] - recent_centers[0][0]
     dy = recent_centers[-1][1] - recent_centers[0][1]
 
+    smooth_dx = 0.2 * dx + 0.8 * smooth_dx
+    smooth_dy = 0.2 * dy + 0.8 * smooth_dy
+
     # Make sure the subject doesn't teleport across the screen
     if len(recent_centers) >= 2:
         step = math.hypot(recent_centers[-1][0] - recent_centers[-2][0],
@@ -121,7 +126,8 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
             recent_centers.append(newest_center)
 
 
-    moving = len(recent_centers) >= 5 and abs(dx) > 0.05
+    if abs(dx) > 0.05 and len(recent_centers) >= 5: moving = True
+    elif abs(dx) < 0.03: moving = False
 
     # Make sure jitters in movement aren't affecting the arrow
     if moving:
@@ -131,8 +137,8 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
 
         # Predict the length of the arrow based on the person's velocity and a lead factor
         lead_factor = 1.5
-        projected_x = recent_centers[-1][0] + dx * lead_factor
-        projected_y = recent_centers[-1][1] + dy * lead_factor
+        projected_x = recent_centers[-1][0] + smooth_dx * lead_factor
+        projected_y = recent_centers[-1][1] + smooth_dy * lead_factor
 
         # Draw the direction arrow
         cv2.arrowedLine(
