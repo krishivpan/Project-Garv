@@ -34,6 +34,7 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
 
     # No tracked people this frame (e.g. subject is off screen): nothing to update.
     if boxes.id is None:
+        out.write(img)
         continue
 
     ids = boxes.id.int().tolist()          # tracker IDs for each person in this frame
@@ -57,12 +58,15 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
         # First lock happens immediately; there's no old subject to protect.
         if last_center is None:
             subject_id = ids[i]
+            recent_centers.clear()
 
         # Confirm before switching: the same candidate must win 5 frames in a row.
         # (set() of the deque has one element only if all 5 IDs are identical.)
         if (len(last_five_ids) == 5 and len(set(last_five_ids)) == 1):
             print(f"subject: {subject_id} -> {ids[i]}")
             subject_id = ids[i]
+            recent_centers.clear()
+            
 
     # Still waiting for confirmation (old subject gone, new one not confirmed):
     # skip this frame and keep last_center where the subject was last seen.
@@ -77,28 +81,25 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     # Update the subject's position for this frame.
     last_center = centers[ids.index(subject_id)]
     recent_centers.append(last_center)
-
-    if subject_id not in ids:
-        recent_centers.clear()
-
+        
     dx = recent_centers[-1][0] - recent_centers[0][0]
     dy = recent_centers[-1][1] - recent_centers[0][1]
 
     # Make sure the subject doesn't teleport across the screen
     if len(recent_centers) >= 2:
-        if math.hypot(dx, dy) > 0.2:  # if the distance between the x and y positions more than 100 pixels
+        if math.hypot(dx, dy) > 0.1:  # if the distance between the x and y positions more than 100 pixels
             newest_center = recent_centers[-1]
             recent_centers.clear()
             recent_centers.append(newest_center)
 
     # Make sure jitters in movement aren't affecting the arrow
     if (len(recent_centers) >= 5):
-        if math.hypot(dx, dy) > 0.02:  # if the distance between the x and y positions more than 10 pixels
+        if math.hypot(dx, dy) > 0.05:  # if the distance between the x and y positions more than 10 pixels
             lead_factor = 1.5
             projected_x = recent_centers[-1][0] + dx * lead_factor
             projected_y = recent_centers[-1][1] + dy * lead_factor
 
-            
+            # Draw the direction arrow
             cv2.arrowedLine(
             img,
             (int(recent_centers[-1][0] * w), int(recent_centers[-1][1] * h)),  # convert the current positions into pixels
