@@ -29,8 +29,9 @@ writer = csv.writer(csv_file)
 writer.writerow(["frame", "subject_id", "cx", "cy"])
 
 for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, save=True, classes=[0])):
-    boxes = result.boxes
     img = result.orig_img
+    boxes = result.boxes
+    direction = 1  # assume direction of moving person is to the right
 
     # Draw a 3x3 grid for the rule of thirds overlay
     for x in (w // 3, 2 * w // 3):
@@ -101,6 +102,16 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     # Make sure jitters in movement aren't affecting the arrow
     if (len(recent_centers) >= 5):
         if math.hypot(dx, dy) > 0.05:  # if the distance between the x and y positions more than 10 pixels
+            # Change direction based on dx
+            if dx > 0: direction = 1 
+            else: direction = -1
+
+            # Change the leadroom depending on direction of movement
+            if direction > 0: target_x = 1 / 3
+            else: target_x = 2 / 3
+            target_y = 1 / 3
+                
+
             lead_factor = 1.5
             projected_x = recent_centers[-1][0] + dx * lead_factor
             projected_y = recent_centers[-1][1] + dy * lead_factor
