@@ -159,8 +159,9 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     else: 
         head_y = y1 + 0.1 * (y2 - y1)  # fall back to estimating the position of the person's head
 
+    # When standing still and confidence levels of keypoints is high enough
     if not moving and nose_conf > 0.5 and left_sholder_conf > 0.5 and right_sholder_conf > 0.5:
-        # When standing still, calculate the direction using nose position 
+        # Calculate the direction using nose position and a fraction of the sholder width
         offset = nose_x - sholder_midpoint_x
         margin = 0.2 * abs(left_sholder_x - right_sholder_x)
 
