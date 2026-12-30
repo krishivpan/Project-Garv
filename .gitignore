@@ -29,5 +29,9 @@ yolo26n-cls.pt
 yolo26n.pt
 vision/tempCodeRunnerFile.py
 
+*.mp4
+*.mov
+*.avi
+
 # Claude Code project notes (kept local)
 CLAUDE.md
