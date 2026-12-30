@@ -26,7 +26,7 @@ recent_centers = deque(maxlen=30)
 # Create a CSV file
 csv_file = open("/Users/krishivpanchal/Desktop/Project-Garv/vision/results/subject_track.csv", "w", newline="")
 writer = csv.writer(csv_file)
-writer.writerow(["frame", "subject_id", "cx", "cy"])
+writer.writerow(["frame", "subject_id", "cx", "cy", "target_x", "target_y", "err_x", "err_y"])
 
 for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, save=True, classes=[0])):
     img = result.orig_img
@@ -111,16 +111,19 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
             else: target_x = 2 / 3
             target_y = 1 / 3
 
+            # Get the x,y positions of the subjects box
             x1, y1, x2, y2 = boxes.xyxyn[ids.index(subject_id)].tolist()
             subject_x = last_center[0]
 
-            head_y = y1 + 0.1 * (y2 - y1)
+            head_y = y1 + 0.1 * (y2 - y1)  # calculate the position of the person's head
 
-            
-
+            # Predict the length of the arrow based on the person's velocity and a lead factor
             lead_factor = 1.5
             projected_x = recent_centers[-1][0] + dx * lead_factor
             projected_y = recent_centers[-1][1] + dy * lead_factor
+
+            error_x = target_x - subject_x
+            error_y = target_y - head_y
 
             # Draw the direction arrow
             cv2.arrowedLine(
@@ -153,8 +156,32 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
                 lineType=cv2.LINE_AA    # Optional: smooths the circle edge
             )
 
+            # Draw an arrow from the subject to the target point
+            cv2.arrowedLine(
+                img,
+                (int(subject_x * w), int(head_y * h)), 
+                (int(target_x * w), int(target_y * h)), 
+                color=(255, 0, 0),
+                thickness=2,
+                tipLength=0.3,
+                line_type=cv2.LINE_AA
+            )
+
+            # Display the error values on screen
+            cv2.putText(
+                img,
+                text=f"error: (${error_x}, ${error_y})",             # String to display
+                org=(100, 140),              # Bottom-left corner of the text (x, y) as integers
+                fontFace=cv2.FONT_HERSHEY_SIMPLEX,
+                fontScale=0.7,               # Font size multiplier
+                color=(255, 255, 255),       # BGR color (White)
+                thickness=2,                 # Stroke thickness in pixels
+                lineType=cv2.LINE_AA         # Optional: smooths curved letters
+            )
+
+
     out.write(img)
-    writer.writerow([frame, subject_id, last_center[0], last_center[1]])  # write the results to the CSV
+    writer.writerow([frame, subject_id, last_center[0], last_center[1], target_x, target_y, error_x, error_y])  # write the results to the CSV
     print(subject_id, last_center)
 
 
