@@ -4,7 +4,7 @@ import cv2
 import csv
 import math
 
-model = YOLO("yolo26n.pt") 
+model = YOLO("yolo26n-pose.pt") 
 video = "/Users/krishivpanchal/Desktop/Project-Garv/vision/test_footage.mp4"
 tracker_cfg = "/Users/krishivpanchal/Desktop/Project-Garv/vision/custom_botsort.yaml"
 
@@ -36,6 +36,8 @@ error_x, error_y = 0, 0
 for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, classes=[0])):
     img = result.orig_img
     boxes = result.boxes
+    keypoints_xyn = result.keypoints.xyn.cpu().numpy()  # all the normalized keypoint positions on the pose detection of the subject
+    keypoints_conf = result.keypoints.conf.cpu().numpy()  # the confidence levels of the keypoints
     
     # Draw a 3x3 grid for the rule of thirds overlay
     for x in (w // 3, 2 * w // 3):
@@ -92,7 +94,15 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     # Update the subject's position for this frame.
     last_center = centers[ids.index(subject_id)]
     recent_centers.append(last_center)
-        
+
+    # Get the positions of the nose, eyes and sholders
+    nose_x, nose_y = keypoints_xyn[0, subject_id]
+    left_eye_x, left_eye_y = keypoints_xyn[1, subject_id]
+    right_eye_x, right_eye_y = keypoints_xyn[2, subject_id]
+    left_sholder_x, left_sholder_y = keypoints_xyn[5, subject_id]
+    right_sholder_x, right_sholder_y = keypoints_xyn[6, subject_id] 
+
+    # Calculate the displacement scalars
     dx = recent_centers[-1][0] - recent_centers[0][0]
     dy = recent_centers[-1][1] - recent_centers[0][1]
 
@@ -140,7 +150,13 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
         x1, y1, x2, y2 = boxes.xyxyn[ids.index(subject_id)].tolist()
         subject_x = last_center[0]
 
-        head_y = y1 + 0.1 * (y2 - y1)  # calculate the position of the person's head
+        nose_conf = keypoints_conf[0, subject_id]
+
+        # Calculate the position of the targets head based on the confidence level of the nose keypoint
+        if (nose_conf > 0.7):
+            head_y = nose_y
+        else:
+            head_y = y1 + 0.1 * (y2 - y1)  # fall back to estimating the position of the person's head
 
         error_x = target_x - subject_x
         error_y = target_y - head_y
