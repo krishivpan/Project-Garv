@@ -32,6 +32,12 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     boxes = result.boxes
     img = result.orig_img
 
+    # Draw a 3x3 grid for the rule of thirds overlay
+    for x in (w // 3, 2 * w // 3):
+        cv2.line(img, (x, 0), (x, h), (200, 200, 200), 1, cv2.LINE_AA)
+    for y in (h // 3, 2 * h // 3):
+        cv2.line(img, (0, y), (w, y), (200, 200, 200), 1, cv2.LINE_AA)
+
     # No tracked people this frame (e.g. subject is off screen): nothing to update.
     if boxes.id is None:
         out.write(img)
