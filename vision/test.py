@@ -110,7 +110,13 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
             if direction > 0: target_x = 1 / 3
             else: target_x = 2 / 3
             target_y = 1 / 3
-                
+
+            x1, y1, x2, y2 = boxes.xyxyn[ids.index(subject_id)].tolist()
+            subject_x = last_center[0]
+
+            head_y = y1 + 0.1 * (y2 - y1)
+
+            
 
             lead_factor = 1.5
             projected_x = recent_centers[-1][0] + dx * lead_factor
@@ -118,14 +124,34 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
 
             # Draw the direction arrow
             cv2.arrowedLine(
-            img,
-            (int(recent_centers[-1][0] * w), int(recent_centers[-1][1] * h)),  # convert the current positions into pixels
-            (int(projected_x * w), int(projected_y * h)),  # convert the projected positions into pixels
-            color=(255, 255, 255),
-            thickness=2,
-            tipLength=0.3,
-            line_type=cv2.LINE_AA
-        )
+                img,
+                (int(recent_centers[-1][0] * w), int(recent_centers[-1][1] * h)),  # convert the current positions into pixels
+                (int(projected_x * w), int(projected_y * h)),  # convert the projected positions into pixels
+                color=(255, 255, 255),
+                thickness=2,
+                tipLength=0.3,
+                line_type=cv2.LINE_AA
+            )
+
+            # Draw a circle around the target
+            cv2.circle(
+                img,
+                center=(int(target_x * w), int(target_y * h)),      # Center coordinates (x, y) as integers
+                radius=50,              # Radius in pixels
+                color=(255, 255, 255),  # BGR color (White)
+                thickness=2,            # Outline thickness in pixels
+                lineType=cv2.LINE_AA    # Optional: smooths the circle edge
+            )
+
+            # Draw a dot on the subject's head
+            cv2.circle(
+                img,
+                center=(int(subject_x * w), int(head_y * h)),      # Center coordinates (x, y) as integers
+                radius=50,              # Radius in pixels
+                color=(255, 255, 255),  # BGR color (White)
+                thickness=2,            # Outline thickness in pixels
+                lineType=cv2.LINE_AA    # Optional: smooths the circle edge
+            )
 
     out.write(img)
     writer.writerow([frame, subject_id, last_center[0], last_center[1]])  # write the results to the CSV
