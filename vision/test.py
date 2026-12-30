@@ -1,5 +1,6 @@
 from ultralytics import YOLO
 from collections import deque
+import csv
 
 model = YOLO("yolo26n.pt") 
 video = "/Users/krishivpanchal/Desktop/Project-Garv/vision/test_footage.mp4"
@@ -8,6 +9,11 @@ tracker_cfg = "/Users/krishivpanchal/Desktop/Project-Garv/vision/custom_botsort.
 subject_id = None           # tracker ID we're currently treating as the subject
 last_center = None          # subject's last known box centre, normalized (cx, cy) in 0-1
 last_five_ids = deque(maxlen=5)  # recent re-acquire candidates; oldest drops off automatically
+
+# Create a CSV file
+csv_file = open("/Users/krishivpanchal/Desktop/Project-Garv/vision/results/subject_track.csv", "w", newline="")
+writer = csv.writer(csv_file)
+writer.writerow(["frame", "subject_id", "cx", "cy"])
 
 for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=True, save=True, classes=[0])):
     boxes = result.boxes
@@ -55,4 +61,8 @@ for frame, result in enumerate(model.track(video, tracker=tracker_cfg, stream=Tr
     # Update the subject's position for this frame.
     last_center = centers[ids.index(subject_id)]
 
+    writer.writerow([frame, subject_id, last_center[0], last_center[1]])  # write the results to the CSV
     print(subject_id, last_center)
+
+
+csv_file.close()
